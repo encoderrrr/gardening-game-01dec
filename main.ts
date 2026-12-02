@@ -1,3 +1,20 @@
+// Sunpatch Garden — the game this entry hands in, and what main.ts does with it.
+//
+// The game itself lives in game/: a 2D canvas garden on a 4-by-3 bed of plots, played over
+// four seasons of seven days. You buy seeds in the shop (Sproutbean, Sunmelon, Moonpumpkin),
+// plant them by clicking a bed, and hold the mouse button or Space to water with the can —
+// a crop only grows overnight if its soil stayed wet enough, and the soil dries by morning.
+// Ripe crops are clicked to harvest; each season has a star crop that pays double, rainy days
+// soak every bed for free, and weeds sprout overnight and block a bed until pulled. Day 28
+// ends the run with a final score from coins earned plus a harvest bonus. All sound is
+// synthesised WebAudio, there are no external assets and no network, and the whole game is
+// plain static files a desktop browser loads offline.
+//
+// main.ts is only the handover: it copies game/ and screenshots/ beside this file into the
+// output directory and writes dossier.json, the summary the judge reads, with the vendored
+// make.fun library — then stamps this entry's own identity (title, version, seed) into the
+// dossier as a short "## Entry" section, so the handed-in summary names the game it holds.
+
 // A working best-game-01 entry (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
@@ -18,9 +35,19 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
+import { readFileSync } from 'node:fs';
+import { canonicalJson } from './vendor/makefun-game.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// This entry's identity, stamped into the dossier main.ts writes: the game's title and
+// version, and the deterministic seed the four screenshots were staged with (?seed=7).
+const GAME_INFO = {
+  title: 'Sunpatch Garden',
+  version: '1.0.0',
+  seed: 7,
+} as const;
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
@@ -49,6 +76,17 @@ try {
   // grader keeps a run's output from you, so a local run (above) is where you read this before you submit.
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
+}
+
+// Stamp GAME_INFO into the dossier the judge reads. buildDossier's text covers the game/
+// sources only, so the stamp is appended here, after buildDossier has written, as a short
+// "## Entry" section at the end of the text; the schema, cover and images are untouched, and
+// canonicalJson keeps the bytes deterministic, so two runs still write identical dossier.json.
+// It runs only when buildDossier succeeded (a refusal leaves process.exitCode set to 1).
+if (process.exitCode === undefined) {
+  const stamped = JSON.parse(readFileSync(join(out, 'dossier.json'), 'utf8'));
+  stamped.text += `\n## Entry\n\n${GAME_INFO.title} ${GAME_INFO.version} (seed ${GAME_INFO.seed}).\n`;
+  writeFileSync(join(out, 'dossier.json'), canonicalJson(stamped));
 }
 
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
